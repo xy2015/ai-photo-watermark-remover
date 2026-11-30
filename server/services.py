@@ -49,57 +49,156 @@ def feather_blend(original, result, mask, feather=2):
     return (original.astype(np.float32) * (1 - m) + result.astype(np.float32) * m).astype(np.uint8)
 
 
-def detect_watermark_regions(image):
-    """
-    基于 Canny 边缘检测 + 轮廓分析的自动水印检测
-    1. 灰度化 + 双边滤波降噪
-    2. Canny 边缘检测
-    3. 形态学膨胀连接邻近边缘
-    4. 查找轮廓并筛选 (面积、长宽比)
-    5. 合并邻近区域
-    """
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    filtered = cv2.bilateralFilter(gray, 9, 50, 50)
-    edges = cv2.Canny(filtered, 30, 100)
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    dilated = cv2.dilate(edges, kernel, iterations=2)
-    contours, _ = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+def _close_rectangles(a, b, gap):
+    """判断两个检测框是否重叠，或在指定间距内相邻。"""
+    a_right = a['x'] + a['width']
+    a_bottom = a['y'] + a['height']
+    b_right = b['x'] + b['width']
+    b_bottom = b['y'] + b['height']
+    return not (
+        a_right + gap < b['x'] or
+        b_right + gap < a['x'] or
+        a_bottom + gap < b['y'] or
+        b_bottom + gap < a['y']
+    )
 
-    h, w = image.shape[:2]
+
+def _merge_rectangles(a, b):
+    """合并两个邻近检测框，并保留较高置信度。"""
+    x = min(a['x'], b['x'])
+    y = min(a['y'], b['y'])
+    right = max(a['x'] + a['width'], b['x'] + b['width'])
+    bottom = max(a['y'] + a['height'], b['y'] + b['height'])
+    return {
+        'x': x,
+        'y': y,
+        'width': right - x,
+        'height': bottom - y,
+        'confidence': max(a['confidence'], b['confidence']),
+    }
+
+
+def detect_watermark_regions(image):
+    """基于 OpenCV 经典 CV 的水印区域检测。
+
+    流水线：
+    1. 限制检测图最大边长，避免高分图上固定阈值失真。
+    2. LAB 亮度通道 CLAHE 均衡 + 双边滤波，增强低对比度半透明水印。
+    3. 融合 Sobel 梯度边缘与局部背景残差，覆盖边缘偏弱的水印。
+    4. 形态学闭运算连接文字笔画，膨胀后按轮廓提取候选框。
+    5. 结合边缘密度、局部对比度、尺寸占比计算置信度，并合并邻近框。
+    """
+    if image is None or getattr(image, 'size', 0) == 0:
+        return []
+
+    orig_h, orig_w = image.shape[:2]
+    max_side = 1024
+    if max(orig_h, orig_w) > max_side:
+        scale = max_side / max(orig_h, orig_w)
+        work = cv2.resize(
+            image,
+            (max(1, round(orig_w * scale)), max(1, round(orig_h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        scale = 1.0
+        work = image
+
+    h, w = work.shape[:2]
     total_area = h * w
-    regions = []
+
+    lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB)
+    lightness, _, _ = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    lightness_eq = clahe.apply(lightness)
+    lightness_filt = cv2.bilateralFilter(lightness_eq, 9, 50, 50)
+
+    background = cv2.GaussianBlur(lightness_filt, (0, 0), sigmaX=3)
+    residual = cv2.absdiff(lightness_filt, background)
+    _, residual_mask = cv2.threshold(residual, 5, 255, cv2.THRESH_BINARY)
+
+    grad_x = cv2.Sobel(lightness_filt, cv2.CV_32F, 1, 0, ksize=3)
+    grad_y = cv2.Sobel(lightness_filt, cv2.CV_32F, 0, 1, ksize=3)
+    gradient = cv2.magnitude(grad_x, grad_y)
+    edge_mask = (gradient > 8).astype(np.uint8) * 255
+
+    signal_mask = cv2.bitwise_or(edge_mask, residual_mask)
+    candidate_mask = signal_mask
+
+    close_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 3))
+    candidate_mask = cv2.morphologyEx(candidate_mask, cv2.MORPH_CLOSE, close_kernel, iterations=1)
+    dilate_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    candidate_mask = cv2.dilate(candidate_mask, dilate_kernel, iterations=2)
+
+    contours, _ = cv2.findContours(candidate_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    candidates = []
 
     for cnt in contours:
         x, y, cw, ch = cv2.boundingRect(cnt)
         area = cw * ch
-        if area < total_area * 0.005 or area > total_area * 0.5:
+        area_ratio = area / total_area
+
+        if area_ratio < 0.002 or area_ratio > 0.5:
             continue
-        if cw > w * 0.9 or ch > h * 0.9:
+        if cw > w * 0.92 or ch > h * 0.92:
             continue
+
         aspect = cw / max(ch, 1)
         if aspect > 8 or aspect < 0.125:
             continue
 
-        regions.append({
+        signal_pixels = int(np.count_nonzero(signal_mask[y:y + ch, x:x + cw]))
+        density_score = min(signal_pixels / max(area, 1) / 0.35, 1.0)
+
+        pad = max(2, int(min(cw, ch) * 0.25))
+        outer_x0 = max(0, x - pad)
+        outer_y0 = max(0, y - pad)
+        outer_x1 = min(w, x + cw + pad)
+        outer_y1 = min(h, y + ch + pad)
+        inner_mean = float(lightness_filt[y:y + ch, x:x + cw].mean())
+        outer_mean = float(lightness_filt[outer_y0:outer_y1, outer_x0:outer_x1].mean())
+        contrast_score = min(abs(inner_mean - outer_mean) / 35.0, 1.0)
+        size_score = min(area_ratio / 0.05, 1.0)
+
+        confidence = round(
+            (0.45 * density_score + 0.35 * contrast_score + 0.20 * size_score) * 100,
+            1,
+        )
+        if confidence < 35:
+            continue
+
+        candidates.append({
             'x': int(x),
             'y': int(y),
             'width': int(cw),
             'height': int(ch),
-            'confidence': round(min(area / (total_area * 0.05), 1.0) * 100, 1)
+            'confidence': confidence,
         })
 
-    if regions:
-        regions = sorted(regions, key=lambda r: -r['confidence'])
-        merged = [regions[0]]
-        for r in regions[1:]:
-            r2 = merged[-1]
-            overlap_x = max(0, min(r['x'] + r['width'], r2['x'] + r2['width']) - max(r['x'], r2['x']))
-            overlap_y = max(0, min(r['y'] + r['height'], r2['y'] + r2['height']) - max(r['y'], r2['y']))
-            overlap_area = overlap_x * overlap_y
-            if overlap_area > 0:
-                continue
-            merged.append(r)
-        regions = merged
+    gap = max(4, int(round(min(h, w) * 0.008)))
+    merged = []
+    for candidate in sorted(candidates, key=lambda r: -r['confidence']):
+        for index, existing in enumerate(merged):
+            if _close_rectangles(candidate, existing, gap):
+                merged[index] = _merge_rectangles(existing, candidate)
+                break
+        else:
+            merged.append(candidate)
+
+    inv_scale = 1.0 / scale
+    regions = []
+    for region in merged:
+        x = int(round(region['x'] * inv_scale))
+        y = int(round(region['y'] * inv_scale))
+        cw = int(round(region['width'] * inv_scale))
+        ch = int(round(region['height'] * inv_scale))
+        regions.append({
+            'x': max(0, min(x, orig_w - 1)),
+            'y': max(0, min(y, orig_h - 1)),
+            'width': max(1, min(cw, orig_w - x)),
+            'height': max(1, min(ch, orig_h - y)),
+            'confidence': region['confidence'],
+        })
 
     return regions
 
