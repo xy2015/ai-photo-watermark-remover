@@ -163,6 +163,7 @@ chmod +x deploy.sh
 - Python 3.x + Flask（应用工厂模式）
 - OpenCV (cv2) 图像处理（TELEA / Navier-Stokes inpainting）
 - NumPy 数值计算
+- 当前版本未使用深度学习框架、模型权重或神经网络；检测属于 OpenCV 经典 CV 方案
 
 ### 部署
 - GitHub Pages + GitHub Actions（免费静态部署）
