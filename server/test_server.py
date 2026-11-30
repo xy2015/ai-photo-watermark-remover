@@ -201,7 +201,7 @@ class TestDetectWatermarkRegions(unittest.TestCase):
         import numpy as np
         img = np.ones((200, 300, 3), dtype=np.uint8) * 200
         regions = self.detect(img)
-        self.assertIsInstance(regions, list)
+        self.assertEqual(regions, [])
 
     def test_image_with_rectangles_detects_something(self):
         import numpy as np
@@ -210,6 +210,19 @@ class TestDetectWatermarkRegions(unittest.TestCase):
         cv2.rectangle(img, (50, 50), (120, 100), (80, 80, 80), -1)
         res = self.detect(img)
         self.assertIsInstance(res, list)
+        self.assertGreaterEqual(len(res), 1)
+
+    def test_low_contrast_translucent_band_detected(self):
+        import numpy as np
+        img = np.ones((200, 300, 3), dtype=np.uint8) * 245
+        for i in range(5):
+            y = 10 + i * 15
+            img[y:y + 12, 200:290] = (233, 233, 233)
+        regions = self.detect(img)
+        self.assertGreaterEqual(len(regions), 1)
+        for region in regions:
+            self.assertGreaterEqual(region['confidence'], 0.0)
+            self.assertLessEqual(region['confidence'], 100.0)
 
 
 if __name__ == '__main__':
