@@ -34,7 +34,7 @@ ai-photo-watermark-remover/
 │       ├── image-processor.js#   前端本地图像处理算法
 │       ├── router.js         #   页面路由（导航）
 │       ├── canvas-editor.js  #   Canvas 编辑器（画笔/缩放/历史）
-│       ├── ui-controller.js   #   UI 控制器（Toast/标签/表单）
+│       ├── ui-controller.js  #   UI 控制器（Toast/标签/表单）
 │       └── app.js            #   主应用入口（组合各模块）
 ├── server/                   # 后端 API 服务（可选）
 │   ├── app.py                #   Flask 应用入口 + 路由
