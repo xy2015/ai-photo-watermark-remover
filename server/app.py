@@ -19,9 +19,6 @@ from services import (
     detect_watermark_regions,
     remove_watermark_manual,
     remove_background,
-    refine_mask,
-    inpaint,
-    feather_blend,
 )
 
 
@@ -139,46 +136,6 @@ def create_app(static_folder=None):
         except Exception as e:
             return jsonify({'error': f'检测失败: {str(e)}'}), 500
 
-    @app.route('/api/process/auto', methods=['POST'])
-    def process_auto():
-        data = request.get_json()
-        if not data or 'image' not in data:
-            return jsonify({'error': '缺少图片数据'}), 400
-
-        try:
-            image = base64_to_image(data['image'])
-            valid_regions = {'top-left', 'top-right', 'bottom-left', 'bottom-right'}
-            region = data.get('region')
-            regions = detect_watermark_regions(image) if region in valid_regions else []
-            mask = np.zeros(image.shape[:2], np.uint8)
-
-            for item in regions:
-                x = item['x']
-                y = item['y']
-                w = item['width']
-                h = item['height']
-                mask[y:y + h, x:x + w] = 255
-
-            if np.count_nonzero(mask) > 0:
-                mask = refine_mask(mask, dilate=2)
-                result = inpaint(image, mask, radius=3, use_telea=True)
-                result = feather_blend(image, result, mask, feather=2)
-            else:
-                result = image
-
-            result_base64 = image_to_base64(result)
-            return jsonify({
-                'success': True,
-                'image': f'data:image/png;base64,{result_base64}',
-                'detected_regions': regions,
-                'count': len(regions),
-                'message': f'检测到 {len(regions)} 处水印区域'
-            })
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'error': f'自动处理失败: {str(e)}'}), 500
-
     @app.route('/api/process/background', methods=['POST'])
     def process_background():
         data = request.get_json()
@@ -220,7 +177,6 @@ if __name__ == '__main__':
     print("API文档:")
     print("  - GET  /api/health        健康检查")
     print("  - POST /api/upload        上传图片")
-    print("  - POST /api/process/auto  自动去水印")
     print("  - POST /api/process/manual 手动去水印")
     print("  - POST /api/detect        检测水印")
     print("=" * 50)

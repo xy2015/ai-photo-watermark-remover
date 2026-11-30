@@ -74,42 +74,6 @@ class TestUpload(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
 
 
-class TestProcessAuto(unittest.TestCase):
-    def _make_base64_image(self):
-        from PIL import Image
-        img = Image.new('RGB', (200, 150), color='white')
-        draw = Image.new('RGB', (60, 30), color=(200, 200, 200))
-        img.paste(draw, (130, 110))
-        buf = io.BytesIO()
-        img.save(buf, format='PNG')
-        b64 = base64.b64encode(buf.getvalue()).decode('utf-8')
-        return f'data:image/png;base64,{b64}'
-
-    def test_process_auto_bottom_right(self):
-        resp = app.post('/api/process/auto',
-            data=json.dumps({'image': self._make_base64_image(), 'region': 'bottom-right'}),
-            content_type='application/json')
-        self.assertEqual(resp.status_code, 200)
-        data = json.loads(resp.data)
-        self.assertTrue(data['success'])
-        self.assertIn('data:image/png;base64,', data['image'])
-
-    def test_process_auto_missing_image(self):
-        resp = app.post('/api/process/auto',
-            data=json.dumps({'region': 'top-left'}),
-            content_type='application/json')
-        self.assertEqual(resp.status_code, 400)
-
-    def test_process_auto_invalid_region(self):
-        resp = app.post('/api/process/auto',
-            data=json.dumps({'image': self._make_base64_image(), 'region': 'invalid'}),
-            content_type='application/json')
-        self.assertEqual(resp.status_code, 200)
-        data = json.loads(resp.data)
-        self.assertTrue(data['success'])
-        self.assertEqual(data['detected_regions'], [])
-
-
 class TestProcessManual(unittest.TestCase):
     def _make_base64_image(self):
         from PIL import Image
