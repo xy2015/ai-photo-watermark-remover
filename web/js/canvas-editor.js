@@ -10,6 +10,7 @@ class CanvasEditor {
         this.image = null;
         this.originalImageData = null;
         this.brushStrokes = [];
+        this.detectedRegions = [];
         this.history = [];
         this.historyIndex = -1;
         this.isDrawing = false;
@@ -22,6 +23,7 @@ class CanvasEditor {
         this.image = img;
         this.originalImage = img; // 全分辨率原图，用于保真修复与导出
         this.originalImageDataUrl = dataUrl;
+        this.clearDetectedRegions();
         this.setupCanvas();
         this.saveToHistory();
     }
@@ -92,6 +94,46 @@ class CanvasEditor {
     clearBrushStrokes() {
         this.brushStrokes = [];
         this.selectionOverlay.innerHTML = '';
+        this.detectedRegions = [];
+    }
+
+    clearDetectedRegions() {
+        this.detectedRegions = [];
+        this.selectionOverlay.querySelectorAll('.detected-box').forEach((el) => el.remove());
+    }
+
+    showDetectedRegions(regions) {
+        this.clearDetectedRegions();
+        if (!this.originalImage) return;
+
+        const factor = this.getFullResFactor();
+        this.detectedRegions = Array.isArray(regions) ? regions : [];
+
+        for (const region of this.detectedRegions) {
+            const box = document.createElement('div');
+            box.className = 'selection-box detected-box';
+            box.style.left = `${region.x / factor}px`;
+            box.style.top = `${region.y / factor}px`;
+            box.style.width = `${region.width / factor}px`;
+            box.style.height = `${region.height / factor}px`;
+            this.selectionOverlay.appendChild(box);
+        }
+    }
+
+    buildManualMask(width, height, factor, processor) {
+        const mask = processor.buildMaskFromStrokes(width, height, this.brushStrokes, factor);
+        for (const region of this.detectedRegions) {
+            const x0 = Math.max(0, Math.floor(region.x));
+            const y0 = Math.max(0, Math.floor(region.y));
+            const x1 = Math.min(width - 1, Math.ceil(region.x + region.width));
+            const y1 = Math.min(height - 1, Math.ceil(region.y + region.height));
+            for (let y = y0; y <= y1; y++) {
+                for (let x = x0; x <= x1; x++) {
+                    mask[y * width + x] = 255;
+                }
+            }
+        }
+        return mask;
     }
 
     // ── 历史记录 ────────────────────────────────
@@ -123,6 +165,7 @@ class CanvasEditor {
         if (this.image && this.originalImageData) {
             this.ctx.putImageData(this.originalImageData, 0, 0);
             this.clearBrushStrokes();
+            this.clearDetectedRegions();
             this.history = [];
             this.historyIndex = -1;
             this.saveToHistory();
@@ -243,8 +286,8 @@ class CanvasEditor {
         const factor = this.getFullResFactor();
         let changed = false;
 
-        if (currentTab === 'manual' && this.brushStrokes.length > 0) {
-            let mask = processor.buildMaskFromStrokes(W, H, this.brushStrokes, factor);
+        if (currentTab === 'manual' && (this.brushStrokes.length > 0 || this.detectedRegions.length > 0)) {
+            let mask = this.buildManualMask(W, H, factor, processor);
             // 膨胀以覆盖抗锯齿/半透明水印残留光晕，避免涂抹后仍有鬼影
             processor.dilateMask(mask, W, H, Math.max(2, Math.round(Math.min(W, H) * 0.004)));
             processor.inpaintTelea(offData.data, W, H, mask, 6);

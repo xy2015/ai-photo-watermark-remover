@@ -57,6 +57,7 @@ class WatermarkRemoverApp {
             brushSizeValue: document.getElementById('brushSizeValue'),
             markTool: document.getElementById('markTool'),
             eraserTool: document.getElementById('eraserTool'),
+            detectBtn: document.getElementById('detectBtn'),
 
             undoBtn: document.getElementById('undoBtn'),
             redoBtn: document.getElementById('redoBtn'),
@@ -116,6 +117,7 @@ class WatermarkRemoverApp {
             this.editor.currentTool = 'eraser';
             this.ui.switchTool('eraser', el.markTool, el.eraserTool);
         });
+        if (el.detectBtn) el.detectBtn.addEventListener('click', () => this.detectWatermarks());
 
         // 去背景：边缘羽化滑块
         el.bgFeather.addEventListener('input', (e) => {
@@ -254,7 +256,7 @@ class WatermarkRemoverApp {
 
             if (this.currentTab === 'bg') {
                 await this.processBackground(imageData);
-            } else if (this.currentTab === 'manual' && this.editor.brushStrokes.length > 0) {
+            } else if (this.currentTab === 'manual' && (this.editor.brushStrokes.length > 0 || this.editor.detectedRegions.length > 0)) {
                 await this.processManual(imageData);
             } else {
                 this.ui.showToast('请先用画笔标记需要去除的水印区域', 'warning');
@@ -277,13 +279,50 @@ class WatermarkRemoverApp {
         }
     }
 
+    async detectWatermarks() {
+        if (this.isProcessing) return;
+        if (!this.editor.originalImage) {
+            this.ui.showToast('请先上传需要检测的图片', 'warning');
+            return;
+        }
+
+        this.isProcessing = true;
+        this.elements.detectBtn.disabled = true;
+        this.elements.processingOverlay.classList.remove('hidden');
+
+        try {
+            const fullImg = this.editor.getFullResDataUrl();
+            const data = await this.api.detectWatermark(fullImg);
+
+            if (data && data.success && Array.isArray(data.watermarks)) {
+                this.editor.showDetectedRegions(data.watermarks);
+                const count = data.count != null ? data.count : data.watermarks.length;
+                this.ui.showToast(
+                    count > 0 ? `检测到 ${count} 处水印区域` : '未检测到明显水印',
+                    count > 0 ? 'success' : 'warning'
+                );
+            } else {
+                this.editor.clearDetectedRegions();
+                this.ui.showToast('后端不可用，请手动标记水印区域', 'warning');
+            }
+        } catch (error) {
+            console.warn('水印检测失败:', error);
+            this.editor.clearDetectedRegions();
+            this.ui.showToast('水印检测失败，请手动标记水印区域', 'error');
+        } finally {
+            this.isProcessing = false;
+            this.elements.detectBtn.disabled = false;
+            this.elements.processingOverlay.classList.add('hidden');
+        }
+    }
+
     async processManual(imageData) {
         try {
             const fullImg = this.editor.originalImage ? this.editor.getFullResDataUrl() : imageData;
             const W = this.editor.originalImage.width;
             const H = this.editor.originalImage.height;
             const factor = this.editor.getFullResFactor();
-            const maskArr = this.processor.buildMaskFromStrokes(W, H, this.editor.brushStrokes, factor);
+            const maskArr = this.editor.buildManualMask(W, H, factor, this.processor);
             const maskData = this.processor.maskArrayToDataUrl(W, H, maskArr);
             const data = await this.api.processManual(fullImg, maskData);
             if (data && data.success && data.image) {
