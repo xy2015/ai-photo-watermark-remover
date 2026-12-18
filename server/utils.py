@@ -34,7 +34,9 @@ def base64_to_image(base64_string):
     image_data = base64.b64decode(base64_string)
 
     pil_image = Image.open(io.BytesIO(image_data))
-    if pil_image.mode == 'RGBA':
+    # 统一转 RGB：灰度+透明(LA)、调色板(P) 等模式直接转数组通道数不符，
+    # 会让 cvtColor 抛错（接口返回 500）
+    if pil_image.mode != 'RGB':
         pil_image = pil_image.convert('RGB')
 
     np_image = np.array(pil_image)

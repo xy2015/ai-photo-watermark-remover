@@ -127,6 +127,21 @@ class TestDetect(unittest.TestCase):
         self.assertTrue(data['success'])
         self.assertIsInstance(data['watermarks'], list)
 
+    def test_detect_grayscale_alpha_image(self):
+        # LA（灰度+透明）PNG 曾因通道数不符让 /api/detect 返回 500
+        from PIL import Image
+        img = Image.new('LA', (200, 150), color=(240, 255))
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        b64 = f'data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}'
+        resp = app.post('/api/detect',
+            data=json.dumps({'image': b64}),
+            content_type='application/json')
+        self.assertEqual(resp.status_code, 200)
+        data = json.loads(resp.data)
+        self.assertTrue(data['success'])
+        self.assertIsInstance(data['watermarks'], list)
+
     def test_detect_no_image(self):
         resp = app.post('/api/detect',
             data=json.dumps({}),
