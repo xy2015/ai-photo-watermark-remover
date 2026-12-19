@@ -96,7 +96,7 @@ def create_app(static_folder=None):
     @app.route('/api/process/manual', methods=['POST'])
     def process_manual():
         data = request.get_json()
-        if not data or 'image' not in data or 'mask' not in data:
+        if not isinstance(data, dict) or 'image' not in data or 'mask' not in data:
             return jsonify({'error': '缺少图片或mask数据'}), 400
 
         try:
@@ -109,6 +109,8 @@ def create_app(static_folder=None):
                 'image': f'data:image/png;base64,{result_base64}',
                 'message': '水印去除成功'
             })
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
         except Exception as e:
             import traceback
             traceback.print_exc()
@@ -117,7 +119,7 @@ def create_app(static_folder=None):
     @app.route('/api/detect', methods=['POST'])
     def detect_watermark():
         data = request.get_json()
-        if not data or 'image' not in data:
+        if not isinstance(data, dict) or 'image' not in data:
             return jsonify({'error': '缺少图片数据'}), 400
 
         try:
@@ -133,13 +135,15 @@ def create_app(static_folder=None):
                 'count': len(watermarks),
                 'message': f'检测到 {len(watermarks)} 处水印区域'
             })
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
         except Exception as e:
             return jsonify({'error': f'检测失败: {str(e)}'}), 500
 
     @app.route('/api/process/background', methods=['POST'])
     def process_background():
         data = request.get_json()
-        if not data or 'image' not in data:
+        if not isinstance(data, dict) or 'image' not in data:
             return jsonify({'error': '缺少图片数据'}), 400
 
         try:
@@ -147,7 +151,10 @@ def create_app(static_folder=None):
             mode = data.get('mode', 'keep')
             if mode not in ('keep', 'remove'):
                 mode = 'keep'
-            edge_feather = int(data.get('edge_feather', 2))
+            try:
+                edge_feather = int(data.get('edge_feather', 2))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'edge_feather 必须是整数'}), 400
             edge_feather = max(0, min(edge_feather, 8))
 
             result = remove_background(image, mode=mode, edge_feather=edge_feather)
@@ -159,6 +166,8 @@ def create_app(static_folder=None):
                 'mode': mode,
                 'message': '背景去除成功' if mode == 'keep' else '主体已删除'
             })
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
         except Exception as e:
             import traceback
             traceback.print_exc()

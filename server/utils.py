@@ -28,12 +28,26 @@ def image_to_base64(image, format='PNG'):
 
 
 def base64_to_image(base64_string):
-    """将base64字符串转换为numpy数组(OpenCV格式)"""
-    if ',' in base64_string:
-        base64_string = base64_string.split(',')[1]
-    image_data = base64.b64decode(base64_string)
+    """将base64字符串转换为numpy数组(OpenCV格式)
 
-    pil_image = Image.open(io.BytesIO(image_data))
+    输入不合法（非字符串、非法 base64、解码后不是图片）时抛 ValueError，
+    调用方据此返回 400，而不是把客户端错误报成 500。
+    """
+    if not isinstance(base64_string, str) or not base64_string:
+        raise ValueError('图片数据必须是 base64 字符串')
+    if ',' in base64_string:
+        base64_string = base64_string.split(',', 1)[1]
+    try:
+        image_data = base64.b64decode(
+            ''.join(base64_string.split()), validate=True)
+    except ValueError:
+        raise ValueError('图片数据不是有效的 base64 编码') from None
+
+    try:
+        pil_image = Image.open(io.BytesIO(image_data))
+        pil_image.load()
+    except Exception:
+        raise ValueError('图片数据无法解析为图片') from None
     # 统一转 RGB：灰度+透明(LA)、调色板(P) 等模式直接转数组通道数不符，
     # 会让 cvtColor 抛错（接口返回 500）
     if pil_image.mode != 'RGB':
