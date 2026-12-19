@@ -149,6 +149,48 @@ class TestDetect(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
 
 
+class TestInvalidInput(unittest.TestCase):
+    """客户端输入不合法应返回 400，而不是 500。"""
+
+    def _valid_image(self):
+        from PIL import Image
+        img = Image.new('RGB', (100, 80), color='white')
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        return f'data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}'
+
+    def _post(self, url, payload):
+        return app.post(url, data=json.dumps(payload),
+                        content_type='application/json')
+
+    def test_detect_invalid_base64(self):
+        resp = self._post('/api/detect', {'image': '!!!not-base64!!!'})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_detect_base64_of_non_image(self):
+        payload = {'image': base64.b64encode(b'not an image').decode()}
+        resp = self._post('/api/detect', payload)
+        self.assertEqual(resp.status_code, 400)
+
+    def test_detect_non_string_image(self):
+        resp = self._post('/api/detect', {'image': 123})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_detect_non_object_json(self):
+        resp = self._post('/api/detect', 'image')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_manual_invalid_mask(self):
+        resp = self._post('/api/process/manual',
+                          {'image': self._valid_image(), 'mask': '!!!'})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_background_invalid_edge_feather(self):
+        resp = self._post('/api/process/background',
+                          {'image': self._valid_image(), 'edge_feather': 'abc'})
+        self.assertEqual(resp.status_code, 400)
+
+
 class TestAllowedFile(unittest.TestCase):
     def setUp(self):
         from utils import allowed_file

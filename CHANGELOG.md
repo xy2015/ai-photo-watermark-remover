@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.2 - 2026-12-19
+
+- 修复：`/api/detect`、`/api/process/manual`、`/api/process/background` 收到非法 base64、解码后非图片、非字符串图片/mask、非对象 JSON 或非整数 `edge_feather` 时原先返回 500，现统一返回 400 并给出明确错误信息；`base64_to_image` 与 mask 解码改为严格校验并抛 `ValueError`。
+- 测试：新增无效输入回归测试 6 项（共 26 项）。
+
 ## v0.1.1 - 2026-12-18
 
 - 文档：README 新增「水印识别原理与局限」一节，说明 CLAHE + Sobel 梯度 + 局部残差 + TELEA 的经典 CV 流水线、半透明水印的识别难点与调参建议（回应 issue #2）。

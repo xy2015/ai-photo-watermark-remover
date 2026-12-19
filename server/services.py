@@ -265,8 +265,19 @@ def remove_watermark_manual(image, mask_base64):
     - 使用 TELEA 修复（沿边缘推进，保结构、锐利）而非 NS（偏糊）
     - 边界羽化混合，消除修复区硬接缝
     """
-    mask_data = base64.b64decode(mask_base64.split(',')[1] if ',' in mask_base64 else mask_base64)
-    mask_pil = Image.open(io.BytesIO(mask_data)).convert('L')
+    if not isinstance(mask_base64, str) or not mask_base64:
+        raise ValueError('mask 数据必须是 base64 字符串')
+    mask_b64 = mask_base64.split(',', 1)[1] if ',' in mask_base64 else mask_base64
+    try:
+        mask_data = base64.b64decode(''.join(mask_b64.split()), validate=True)
+    except ValueError:
+        raise ValueError('mask 数据不是有效的 base64 编码') from None
+    try:
+        mask_pil = Image.open(io.BytesIO(mask_data))
+        mask_pil.load()
+    except Exception:
+        raise ValueError('mask 数据无法解析为图片') from None
+    mask_pil = mask_pil.convert('L')
     mask_pil = mask_pil.resize((image.shape[1], image.shape[0]), Image.BILINEAR)
     mask = np.array(mask_pil)
 
