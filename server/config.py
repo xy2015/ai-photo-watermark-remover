@@ -12,6 +12,9 @@ SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-change-me')
 UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', 'uploads')
 PROCESSED_FOLDER = os.getenv('PROCESSED_FOLDER', 'processed')
 
+# 请求体大小上限（MB），防止超大上传/JSON 占满内存；超限返回 413
+MAX_CONTENT_LENGTH = int(float(os.getenv('MAX_UPLOAD_MB', '20')) * 1024 * 1024)
+
 # 文件校验
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 
