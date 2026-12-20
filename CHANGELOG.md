@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.3 - 2026-12-20
+
+- 安全：新增请求体大小上限（默认 20 MB，可用环境变量 `MAX_UPLOAD_MB` 调整），
+  `/api/upload` 与各 base64 JSON 接口超限时返回 413 JSON 错误，不再把超大请求
+  整份读入内存。
+- 测试：新增请求体超限回归测试 3 项（共 29 项）。
+
 ## v0.1.2 - 2026-12-19
 
 - 修复：`/api/detect`、`/api/process/manual`、`/api/process/background` 收到非法 base64、解码后非图片、非字符串图片/mask、非对象 JSON 或非整数 `edge_feather` 时原先返回 500，现统一返回 400 并给出明确错误信息；`base64_to_image` 与 mask 解码改为严格校验并抛 `ValueError`。

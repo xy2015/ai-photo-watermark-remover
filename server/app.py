@@ -12,7 +12,7 @@ import cv2
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
-from config import UPLOAD_FOLDER, PROCESSED_FOLDER
+from config import UPLOAD_FOLDER, PROCESSED_FOLDER, MAX_CONTENT_LENGTH
 from config import HOST, PORT, DEBUG
 from utils import allowed_file, base64_to_image, image_to_base64
 from services import (
@@ -22,7 +22,7 @@ from services import (
 )
 
 
-def create_app(static_folder=None):
+def create_app(static_folder=None, max_content_length=None):
     # 静态文件目录优先级: 参数 > 环境变量 > 自动检测
     if static_folder is None:
         static_folder = os.environ.get('STATIC_FOLDER')
@@ -32,7 +32,14 @@ def create_app(static_folder=None):
             static_folder = _static
 
     app = Flask(__name__, static_folder=static_folder, static_url_path='')
+    app.config['MAX_CONTENT_LENGTH'] = (
+        MAX_CONTENT_LENGTH if max_content_length is None else max_content_length)
     CORS(app)
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        limit_mb = app.config['MAX_CONTENT_LENGTH'] / 1024 / 1024
+        return jsonify({'error': f'请求体过大，上限 {limit_mb:g} MB'}), 413
 
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     os.makedirs(PROCESSED_FOLDER, exist_ok=True)

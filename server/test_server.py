@@ -246,5 +246,33 @@ class TestDetectWatermarkRegions(unittest.TestCase):
             self.assertLessEqual(region['confidence'], 100.0)
 
 
+
+class TestRequestSizeLimit(unittest.TestCase):
+    """超大请求体应返回 413 JSON，而不是读入内存后 500。"""
+
+    def _limited_client(self):
+        from app import create_app
+        return create_app(max_content_length=1024).test_client()
+
+    def test_oversized_json_returns_413(self):
+        client = self._limited_client()
+        resp = client.post('/api/detect',
+                           data=json.dumps({'image': 'A' * 4096}),
+                           content_type='application/json')
+        self.assertEqual(resp.status_code, 413)
+        self.assertIn('error', json.loads(resp.data))
+
+    def test_oversized_upload_returns_413(self):
+        client = self._limited_client()
+        buf = io.BytesIO(b'\x89PNG\r\n\x1a\n' + b'\x00' * 4096)
+        resp = client.post('/api/upload', data={'file': (buf, 'big.png')})
+        self.assertEqual(resp.status_code, 413)
+
+    def test_normal_request_still_ok(self):
+        client = self._limited_client()
+        resp = client.get('/api/health')
+        self.assertEqual(resp.status_code, 200)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
