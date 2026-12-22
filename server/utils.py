@@ -5,7 +5,7 @@ import base64
 import numpy as np
 import cv2
 from PIL import Image
-from config import ALLOWED_EXTENSIONS, EXT_TO_MAGIC
+from config import ALLOWED_EXTENSIONS, EXT_TO_MAGIC, MAX_IMAGE_PIXELS
 
 
 def image_to_base64(image, format='PNG'):
@@ -45,6 +45,10 @@ def base64_to_image(base64_string):
 
     try:
         pil_image = Image.open(io.BytesIO(image_data))
+    except Exception:
+        raise ValueError('图片数据无法解析为图片') from None
+    check_pixel_limit(pil_image.size)
+    try:
         pil_image.load()
     except Exception:
         raise ValueError('图片数据无法解析为图片') from None
@@ -55,6 +59,25 @@ def base64_to_image(base64_string):
 
     np_image = np.array(pil_image)
     return cv2.cvtColor(np_image, cv2.COLOR_RGB2BGR)
+
+
+def check_pixel_limit(size, limit=None):
+    """尺寸超限抛 ValueError；在解码像素数据前调用，防解压炸弹。"""
+    cap = MAX_IMAGE_PIXELS if limit is None else limit
+    width, height = size
+    if width * height > cap:
+        raise ValueError(
+            f'图片尺寸过大（{width}x{height}），上限 {cap // 1_000_000} 百万像素')
+
+
+def check_image_bytes_pixels(file_bytes, limit=None):
+    """只读图片头校验像素上限，不解码像素数据。"""
+    try:
+        with Image.open(io.BytesIO(file_bytes)) as img:
+            size = img.size
+    except Exception:
+        raise ValueError('无法解析图片') from None
+    check_pixel_limit(size, limit)
 
 
 def get_image_format(file_bytes):

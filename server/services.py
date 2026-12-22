@@ -6,6 +6,8 @@ import numpy as np
 import cv2
 from PIL import Image
 
+from utils import check_pixel_limit
+
 
 def inpaint(image, mask, radius=3, use_telea=True):
     """OpenCV inpainting 封装
@@ -274,6 +276,10 @@ def remove_watermark_manual(image, mask_base64):
         raise ValueError('mask 数据不是有效的 base64 编码') from None
     try:
         mask_pil = Image.open(io.BytesIO(mask_data))
+    except Exception:
+        raise ValueError('mask 数据无法解析为图片') from None
+    check_pixel_limit(mask_pil.size)
+    try:
         mask_pil.load()
     except Exception:
         raise ValueError('mask 数据无法解析为图片') from None
