@@ -14,7 +14,8 @@ from flask_cors import CORS
 
 from config import UPLOAD_FOLDER, PROCESSED_FOLDER, MAX_CONTENT_LENGTH
 from config import HOST, PORT, DEBUG
-from utils import allowed_file, base64_to_image, image_to_base64
+from utils import (allowed_file, base64_to_image, image_to_base64,
+                   check_image_bytes_pixels)
 from services import (
     detect_watermark_regions,
     remove_watermark_manual,
@@ -40,6 +41,12 @@ def create_app(static_folder=None, max_content_length=None):
     def request_too_large(_error):
         limit_mb = app.config['MAX_CONTENT_LENGTH'] / 1024 / 1024
         return jsonify({'error': f'请求体过大，上限 {limit_mb:g} MB'}), 413
+
+    def _json_body():
+        # silent=True：畸形 JSON/空体/非 JSON Content-Type 时返回 None，
+        # 由调用方统一回 JSON 400；否则 Flask 默认回 HTML 400/415，
+        # 与本 API 其余错误响应格式不一致。超限仍由 413 处理器接管。
+        return request.get_json(silent=True)
 
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     os.makedirs(PROCESSED_FOLDER, exist_ok=True)
@@ -78,6 +85,11 @@ def create_app(static_folder=None, max_content_length=None):
             return jsonify({'error': '不支持的文件格式或文件头校验失败'}), 400
 
         try:
+            check_image_bytes_pixels(file_bytes)
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
+
+        try:
             nparr = np.frombuffer(file_bytes, np.uint8)
             image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
 
@@ -102,7 +114,9 @@ def create_app(static_folder=None, max_content_length=None):
 
     @app.route('/api/process/manual', methods=['POST'])
     def process_manual():
-        data = request.get_json()
+        data = _json_body()
+        if data is None:
+            return jsonify({'error': '请求体必须是 JSON 对象'}), 400
         if not isinstance(data, dict) or 'image' not in data or 'mask' not in data:
             return jsonify({'error': '缺少图片或mask数据'}), 400
 
@@ -125,7 +139,9 @@ def create_app(static_folder=None, max_content_length=None):
 
     @app.route('/api/detect', methods=['POST'])
     def detect_watermark():
-        data = request.get_json()
+        data = _json_body()
+        if data is None:
+            return jsonify({'error': '请求体必须是 JSON 对象'}), 400
         if not isinstance(data, dict) or 'image' not in data:
             return jsonify({'error': '缺少图片数据'}), 400
 
@@ -149,7 +165,9 @@ def create_app(static_folder=None, max_content_length=None):
 
     @app.route('/api/process/background', methods=['POST'])
     def process_background():
-        data = request.get_json()
+        data = _json_body()
+        if data is None:
+            return jsonify({'error': '请求体必须是 JSON 对象'}), 400
         if not isinstance(data, dict) or 'image' not in data:
             return jsonify({'error': '缺少图片数据'}), 400
 

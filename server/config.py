@@ -15,6 +15,10 @@ PROCESSED_FOLDER = os.getenv('PROCESSED_FOLDER', 'processed')
 # 请求体大小上限（MB），防止超大上传/JSON 占满内存；超限返回 413
 MAX_CONTENT_LENGTH = int(float(os.getenv('MAX_UPLOAD_MB', '20')) * 1024 * 1024)
 
+# 图片像素上限（百万像素）：压缩体积小但尺寸巨大的图片（解压炸弹）
+# 解码后同样占满内存，须在真正解码前按图片头尺寸拒绝
+MAX_IMAGE_PIXELS = int(float(os.getenv('MAX_IMAGE_MEGAPIXELS', '40')) * 1_000_000)
+
 # 文件校验
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 

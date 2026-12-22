@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.4 - 2026-12-22
+
+- 安全：新增图片像素上限（默认 40 百万像素，可用环境变量
+  `MAX_IMAGE_MEGAPIXELS` 调整）。`/api/upload`、各 base64 图片接口与 mask
+  在解码像素数据前先按图片头尺寸校验，压缩体积小但尺寸巨大的图片
+  （解压炸弹）返回 400，不再解码后占满内存。
+- 修复：`/api/detect`、`/api/process/manual`、`/api/process/background`
+  收到畸形 JSON、空请求体或非 JSON Content-Type 时原先返回 Flask 默认的
+  HTML 400/415，现统一返回 JSON 400，与本 API 其余错误响应格式一致。
+- 测试：新增像素上限回归测试 4 项、畸形 JSON 回归测试 3 项（共 36 项）。
+
 ## v0.1.3 - 2026-12-20
 
 - 安全：新增请求体大小上限（默认 20 MB，可用环境变量 `MAX_UPLOAD_MB` 调整），

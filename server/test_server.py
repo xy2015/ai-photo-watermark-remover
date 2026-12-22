@@ -191,6 +191,37 @@ class TestInvalidInput(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
 
 
+class TestMalformedJson(unittest.TestCase):
+    """畸形 JSON/空体/非 JSON Content-Type 应回 JSON 400，而非 Flask 的 HTML 400/415。"""
+
+    URLS = ('/api/detect', '/api/process/manual', '/api/process/background')
+
+    def _assert_json_400(self, resp):
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('application/json', resp.content_type)
+        self.assertIn('error', json.loads(resp.data))
+
+    def test_malformed_json_returns_json_400(self):
+        for url in self.URLS:
+            with self.subTest(url=url):
+                resp = app.post(url, data='{not json',
+                                content_type='application/json')
+                self._assert_json_400(resp)
+
+    def test_empty_body_returns_json_400(self):
+        for url in self.URLS:
+            with self.subTest(url=url):
+                resp = app.post(url, data='', content_type='application/json')
+                self._assert_json_400(resp)
+
+    def test_non_json_content_type_returns_json_400(self):
+        for url in self.URLS:
+            with self.subTest(url=url):
+                resp = app.post(url, data='{"image": "x"}',
+                                content_type='text/plain')
+                self._assert_json_400(resp)
+
+
 class TestAllowedFile(unittest.TestCase):
     def setUp(self):
         from utils import allowed_file
@@ -272,6 +303,46 @@ class TestRequestSizeLimit(unittest.TestCase):
         client = self._limited_client()
         resp = client.get('/api/health')
         self.assertEqual(resp.status_code, 200)
+
+
+class TestPixelLimit(unittest.TestCase):
+    """超大尺寸图片应在解码前被拒（400），防解压炸弹。"""
+
+    def _png_b64(self, size):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', size, color='white').save(buf, format='PNG')
+        return base64.b64encode(buf.getvalue()).decode(), buf.getvalue()
+
+    def test_check_pixel_limit_unit(self):
+        from utils import check_pixel_limit
+        check_pixel_limit((100, 80), limit=10_000)
+        with self.assertRaises(ValueError):
+            check_pixel_limit((1000, 1000), limit=10_000)
+
+    def test_detect_oversized_dimensions_rejected(self):
+        # 7000x7000=49MP > 40MP 上限；纯色 PNG 压缩后很小
+        b64, _ = self._png_b64((7000, 7000))
+        resp = app.post('/api/detect', data=json.dumps({'image': b64}),
+                        content_type='application/json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('尺寸过大', json.loads(resp.data)['error'])
+
+    def test_upload_oversized_dimensions_rejected(self):
+        _, raw = self._png_b64((7000, 7000))
+        resp = app.post('/api/upload', data={'file': (io.BytesIO(raw), 'big.png')})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_manual_oversized_mask_rejected(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (100, 80), color='white').save(buf, format='PNG')
+        image = base64.b64encode(buf.getvalue()).decode()
+        mask, _ = self._png_b64((7000, 7000))
+        resp = app.post('/api/process/manual',
+                        data=json.dumps({'image': image, 'mask': mask}),
+                        content_type='application/json')
+        self.assertEqual(resp.status_code, 400)
 
 
 if __name__ == '__main__':
