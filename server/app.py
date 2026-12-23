@@ -42,6 +42,26 @@ def create_app(static_folder=None, max_content_length=None):
         limit_mb = app.config['MAX_CONTENT_LENGTH'] / 1024 / 1024
         return jsonify({'error': f'请求体过大，上限 {limit_mb:g} MB'}), 413
 
+    @app.before_request
+    def _api_error_format():
+        # API 路径统一 JSON 错误。不能只靠 errorhandler：静态文件路由
+        # （/<path:filename>）会把 GET /api/detect 这类错误方法吞成 404，
+        # 未知 API 路径也落到静态路由。前端静态资源不受影响。
+        if not request.path.startswith('/api/'):
+            return None
+        allowed = set()
+        for rule in app.url_map.iter_rules():
+            if rule.endpoint != 'static' and rule.rule == request.path:
+                allowed.update(rule.methods or ())
+        if not allowed:
+            return jsonify({'error': '接口不存在'}), 404
+        if request.method not in allowed:
+            resp = jsonify({'error': '请求方法不允许'})
+            resp.status_code = 405
+            resp.headers['Allow'] = ', '.join(sorted(allowed))
+            return resp
+        return None
+
     def _json_body():
         # silent=True：畸形 JSON/空体/非 JSON Content-Type 时返回 None，
         # 由调用方统一回 JSON 400；否则 Flask 默认回 HTML 400/415，
