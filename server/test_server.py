@@ -345,5 +345,30 @@ class TestPixelLimit(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
 
 
+class TestApiErrorFormat(unittest.TestCase):
+    """未知 API 路径/错误方法应返回 JSON，而不是 Flask 默认 HTML 页。"""
+
+    def test_unknown_api_route_returns_json_404(self):
+        resp = app.get('/api/no-such-route')
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(json.loads(resp.data)['error'], '接口不存在')
+
+    def test_unknown_api_post_returns_json_404_not_405(self):
+        resp = app.post('/api/no-such-route', json={})
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn('error', json.loads(resp.data))
+
+    def test_wrong_method_returns_json_405_with_allow(self):
+        resp = app.get('/api/detect')
+        self.assertEqual(resp.status_code, 405)
+        self.assertIn('error', json.loads(resp.data))
+        self.assertIn('POST', resp.headers.get('Allow', ''))
+
+    def test_non_api_404_stays_html(self):
+        resp = app.get('/no-such-page.html')
+        self.assertEqual(resp.status_code, 404)
+        self.assertIn('text/html', resp.content_type)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
