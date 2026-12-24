@@ -37,6 +37,15 @@ def create_app(static_folder=None, max_content_length=None):
         MAX_CONTENT_LENGTH if max_content_length is None else max_content_length)
     CORS(app)
 
+    @app.after_request
+    def _security_headers(resp):
+        # 上传/处理结果与前端页面同源提供：禁止 MIME 嗅探、禁止被
+        # 第三方页面 iframe 嵌套（点击劫持），外链不带来源 URL。
+        resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+        resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        return resp
+
     @app.errorhandler(413)
     def request_too_large(_error):
         limit_mb = app.config['MAX_CONTENT_LENGTH'] / 1024 / 1024

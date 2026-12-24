@@ -370,5 +370,24 @@ class TestApiErrorFormat(unittest.TestCase):
         self.assertIn('text/html', resp.content_type)
 
 
+class TestSecurityHeaders(unittest.TestCase):
+    """所有响应（含 API 错误与静态页）都应带安全响应头。"""
+
+    def _assert_headers(self, resp):
+        self.assertEqual(resp.headers.get('X-Content-Type-Options'), 'nosniff')
+        self.assertEqual(resp.headers.get('X-Frame-Options'), 'SAMEORIGIN')
+        self.assertEqual(resp.headers.get('Referrer-Policy'),
+                         'strict-origin-when-cross-origin')
+
+    def test_api_response_has_security_headers(self):
+        self._assert_headers(app.get('/api/health'))
+
+    def test_api_error_response_has_security_headers(self):
+        self._assert_headers(app.get('/api/no-such-route'))
+
+    def test_static_404_has_security_headers(self):
+        self._assert_headers(app.get('/no-such-page.html'))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

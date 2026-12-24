@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.6 - 2026-12-24
+
+- 安全：所有响应统一加安全响应头 `X-Content-Type-Options: nosniff`、
+  `X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`，
+  防 MIME 嗅探、第三方 iframe 点击劫持与来源 URL 泄露；API 错误与静态页同样生效。
+- 测试：新增安全响应头回归测试 3 项（共 43 项）。
+
 ## v0.1.5 - 2026-12-23
 
 - 修复：未知 `/api/*` 路径与错误请求方法原先返回 Flask 默认 HTML 404/405，
