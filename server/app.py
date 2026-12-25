@@ -44,6 +44,10 @@ def create_app(static_folder=None, max_content_length=None):
         resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
         resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
         resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        if request.path.startswith('/api/'):
+            # API 响应含用户图片（base64）与处理结果，禁止浏览器/代理缓存，
+            # 避免共享设备或中间缓存留存他人图片。
+            resp.headers['Cache-Control'] = 'no-store'
         return resp
 
     @app.errorhandler(413)
