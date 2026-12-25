@@ -389,5 +389,21 @@ class TestSecurityHeaders(unittest.TestCase):
         self._assert_headers(app.get('/no-such-page.html'))
 
 
+class TestApiNoStore(unittest.TestCase):
+    """API 响应含用户图片，禁止缓存；静态资源不受影响。"""
+
+    def test_api_response_no_store(self):
+        resp = app.get('/api/health')
+        self.assertEqual(resp.headers.get('Cache-Control'), 'no-store')
+
+    def test_api_error_response_no_store(self):
+        resp = app.get('/api/no-such-route')
+        self.assertEqual(resp.headers.get('Cache-Control'), 'no-store')
+
+    def test_static_response_not_forced_no_store(self):
+        resp = app.get('/no-such-page.html')
+        self.assertNotEqual(resp.headers.get('Cache-Control'), 'no-store')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
