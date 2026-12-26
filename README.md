@@ -136,7 +136,7 @@ chmod +x deploy.sh
 |------|--------|------|
 | `HOST` | `0.0.0.0` | 服务监听地址 |
 | `PORT` | `5000` | 服务端口 |
-| `DEBUG` | `true` | 调试模式 |
+| `DEBUG` | `false` | 调试模式（仅本地开发显式设 `true`，对外监听勿开） |
 | `SECRET_KEY` | `dev-secret-change-me` | 密钥（生产务必修改） |
 | `GUNICORN_WORKERS` | `4` | Gunicorn 工作进程数 |
 | `GUNICORN_TIMEOUT` | `120` | 请求超时（秒） |

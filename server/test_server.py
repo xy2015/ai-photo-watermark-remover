@@ -405,5 +405,27 @@ class TestApiNoStore(unittest.TestCase):
         self.assertNotEqual(resp.headers.get('Cache-Control'), 'no-store')
 
 
+
+class TestDebugDefault(unittest.TestCase):
+    """DEBUG 默认必须关闭：debugger 对外暴露可执行任意代码。"""
+
+    def _read_debug(self, env_extra):
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k != 'DEBUG'}
+        env.update(env_extra)
+        out = subprocess.run(
+            [sys.executable, '-c', 'import config; print(config.DEBUG)'],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.strip()
+
+    def test_debug_off_by_default(self):
+        self.assertEqual(self._read_debug({}), 'False')
+
+    def test_debug_on_only_when_explicit_true(self):
+        self.assertEqual(self._read_debug({'DEBUG': 'true'}), 'True')
+        self.assertEqual(self._read_debug({'DEBUG': '1'}), 'False')
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

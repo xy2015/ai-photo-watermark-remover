@@ -5,7 +5,9 @@ import os
 # 服务配置
 HOST = os.getenv('HOST', '0.0.0.0')
 PORT = int(os.getenv('PORT', '5000'))
-DEBUG = os.getenv('DEBUG', 'true').lower() == 'true'
+# 调试模式默认关闭：Flask debugger 可执行任意代码，服务默认监听 0.0.0.0，
+# 未显式设置 DEBUG=true 时绝不能开启（本地开发需显式打开）。
+DEBUG = os.getenv('DEBUG', 'false').strip().lower() == 'true'
 SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-change-me')
 
 # 文件路径
