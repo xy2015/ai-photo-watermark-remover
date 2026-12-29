@@ -427,5 +427,40 @@ class TestDebugDefault(unittest.TestCase):
         self.assertEqual(self._read_debug({'DEBUG': 'true'}), 'True')
         self.assertEqual(self._read_debug({'DEBUG': '1'}), 'False')
 
+
+class TestEnvConfigFallback(unittest.TestCase):
+    """数值环境变量写错时回退默认值，不应在 import 阶段崩掉启动。"""
+
+    def _read_config(self, env_extra):
+        import subprocess
+        keys = ('PORT', 'MAX_UPLOAD_MB', 'MAX_IMAGE_MEGAPIXELS',
+                'GUNICORN_WORKERS', 'GUNICORN_TIMEOUT')
+        env = {k: v for k, v in os.environ.items() if k not in keys}
+        env.update(env_extra)
+        code = ('import config; print(config.PORT, config.MAX_CONTENT_LENGTH, '
+                'config.MAX_IMAGE_PIXELS, config.GUNICORN_WORKERS, '
+                'config.GUNICORN_TIMEOUT)')
+        out = subprocess.run(
+            [sys.executable, '-c', code],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.strip()
+
+    def test_invalid_env_values_fall_back_to_defaults(self):
+        self.assertEqual(
+            self._read_config({'PORT': 'abc', 'MAX_UPLOAD_MB': '-5',
+                               'MAX_IMAGE_MEGAPIXELS': 'nan',
+                               'GUNICORN_WORKERS': '0',
+                               'GUNICORN_TIMEOUT': 'x'}),
+            '5000 20971520 40000000 4 120')
+
+    def test_out_of_range_port_and_valid_values(self):
+        self.assertEqual(self._read_config({'PORT': '99999'}).split()[0], '5000')
+        self.assertEqual(
+            self._read_config({'PORT': '8080', 'MAX_UPLOAD_MB': '2.5',
+                               'MAX_IMAGE_MEGAPIXELS': '10'}),
+            '8080 2621440 10000000 4 120')
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

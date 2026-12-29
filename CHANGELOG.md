@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.9 - 2026-12-29
+
+- 修复：数值环境变量（`PORT`、`MAX_UPLOAD_MB`、`MAX_IMAGE_MEGAPIXELS`、
+  `GUNICORN_WORKERS`、`GUNICORN_TIMEOUT`）写成非数字、负数、NaN/Inf 或
+  越界值时原先在 import 阶段直接抛错、服务起不来；现回退到默认值，
+  合法值照常生效。
+- 测试：新增环境变量容错回归测试 2 项（共 50 项）。
+
 ## v0.1.8 - 2026-12-26
 
 - 安全：`DEBUG` 默认改为关闭（此前默认开启）。服务默认监听 `0.0.0.0`，
