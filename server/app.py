@@ -142,8 +142,10 @@ def create_app(static_folder=None, max_content_length=None):
                 'height': int(image.shape[0]),
                 'message': '图片上传成功'
             })
-        except Exception as e:
-            return jsonify({'error': f'图片处理失败: {str(e)}'}), 500
+        except Exception:
+            # 内部异常细节（路径/库报错）只记日志，不回给客户端
+            app.logger.exception('upload failed')
+            return jsonify({'error': '图片处理失败'}), 500
 
     @app.route('/api/process/manual', methods=['POST'])
     def process_manual():
@@ -165,10 +167,9 @@ def create_app(static_folder=None, max_content_length=None):
             })
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'error': f'处理失败: {str(e)}'}), 500
+        except Exception:
+            app.logger.exception('process failed')
+            return jsonify({'error': '处理失败'}), 500
 
     @app.route('/api/detect', methods=['POST'])
     def detect_watermark():
@@ -193,8 +194,9 @@ def create_app(static_folder=None, max_content_length=None):
             })
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
-        except Exception as e:
-            return jsonify({'error': f'检测失败: {str(e)}'}), 500
+        except Exception:
+            app.logger.exception('detect failed')
+            return jsonify({'error': '检测失败'}), 500
 
     @app.route('/api/process/background', methods=['POST'])
     def process_background():
@@ -226,10 +228,9 @@ def create_app(static_folder=None, max_content_length=None):
             })
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'error': f'处理失败: {str(e)}'}), 500
+        except Exception:
+            app.logger.exception('process failed')
+            return jsonify({'error': '处理失败'}), 500
 
     return app
 
