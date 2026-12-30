@@ -462,5 +462,43 @@ class TestEnvConfigFallback(unittest.TestCase):
                                'MAX_IMAGE_MEGAPIXELS': '10'}),
             '8080 2621440 10000000 4 120')
 
+
+class TestServerErrorNoLeak(unittest.TestCase):
+    """500 响应不得把内部异常细节（路径/库报错）回给客户端。"""
+
+    def _b64_image(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (60, 40), color='white').save(buf, format='PNG')
+        return base64.b64encode(buf.getvalue()).decode()
+
+    def test_detect_500_does_not_leak_exception(self):
+        import app as app_module
+        orig = app_module.detect_watermark_regions
+        app_module.detect_watermark_regions = (
+            lambda image: (_ for _ in ()).throw(
+                RuntimeError('secret-internal-detail')))
+        try:
+            resp = app.post('/api/detect', json={'image': self._b64_image()})
+        finally:
+            app_module.detect_watermark_regions = orig
+        self.assertEqual(resp.status_code, 500)
+        self.assertNotIn(b'secret-internal-detail', resp.data)
+
+    def test_background_500_does_not_leak_exception(self):
+        import app as app_module
+        orig = app_module.remove_background
+        app_module.remove_background = (
+            lambda *a, **k: (_ for _ in ()).throw(
+                RuntimeError('secret-internal-detail')))
+        try:
+            resp = app.post('/api/process/background',
+                            json={'image': self._b64_image()})
+        finally:
+            app_module.remove_background = orig
+        self.assertEqual(resp.status_code, 500)
+        self.assertNotIn(b'secret-internal-detail', resp.data)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
